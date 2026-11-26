@@ -3,6 +3,7 @@ package cl.mesatech.solicitudes.service;
 import cl.mesatech.solicitudes.dto.CambiarEstadoRequest;
 import cl.mesatech.solicitudes.dto.ComentarioRequest;
 import cl.mesatech.solicitudes.dto.CrearSolicitudRequest;
+import cl.mesatech.solicitudes.dto.SolicitudCreadaEvento;
 import cl.mesatech.solicitudes.model.ComentarioSolicitud;
 import cl.mesatech.solicitudes.model.EstadoSolicitud;
 import cl.mesatech.solicitudes.model.HistorialEstado;
@@ -15,6 +16,7 @@ import cl.mesatech.solicitudes.repository.SolicitudRepository;
 import cl.mesatech.solicitudes.web.AccesoDenegadoException;
 import cl.mesatech.solicitudes.web.DatoInvalidoException;
 import cl.mesatech.solicitudes.web.EstadoInvalidoException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,13 +50,16 @@ public class SolicitudService {
     private final HistorialEstadoRepository historialRepository;
     private final ComentarioRepository comentarioRepository;
     private final CategoriaLocalRepository categoriaRepository;
+    private final ApplicationEventPublisher eventos;
 
     public SolicitudService(SolicitudRepository repository, HistorialEstadoRepository historialRepository,
-                            ComentarioRepository comentarioRepository, CategoriaLocalRepository categoriaRepository) {
+                            ComentarioRepository comentarioRepository, CategoriaLocalRepository categoriaRepository,
+                            ApplicationEventPublisher eventos) {
         this.repository = repository;
         this.historialRepository = historialRepository;
         this.comentarioRepository = comentarioRepository;
         this.categoriaRepository = categoriaRepository;
+        this.eventos = eventos;
     }
 
     @Transactional
@@ -78,6 +83,10 @@ public class SolicitudService {
         // Primera fila del historial: la solicitud se crea
         historialRepository.save(new HistorialEstado(
                 guardada.getId(), null, EstadoSolicitud.CREADA, guardada.getFechaCreacion()));
+
+        // El evento sale a Kafka despues del commit
+        eventos.publishEvent(new SolicitudCreadaEvento(UUID.randomUUID(), guardada.getId(), Instant.now(),
+                guardada.getPrioridad(), guardada.getCategoria()));
         return guardada;
     }
 
