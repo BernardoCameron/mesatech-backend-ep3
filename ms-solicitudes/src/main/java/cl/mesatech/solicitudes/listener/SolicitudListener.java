@@ -1,6 +1,8 @@
 package cl.mesatech.solicitudes.listener;
 
 import cl.mesatech.solicitudes.dto.SolicitudCreadaEvento;
+import cl.mesatech.solicitudes.dto.SolicitudEstadoEvento;
+import cl.mesatech.solicitudes.model.SituacionSolicitud;
 import cl.mesatech.solicitudes.model.AtencionSolicitud;
 import cl.mesatech.solicitudes.service.SeguimientoService;
 import org.slf4j.Logger;
@@ -33,5 +35,16 @@ public class SolicitudListener {
         // Exito: se loguea despues de guardar
         logger.info("Consumo OK grupo=seguimiento-creada topico=solicitud-creada particion={} offset={} key={} eventId={} resultado={}",
                 particion, offset, key, evento.eventId(), atencion);
+    }
+
+    @KafkaListener(topics = "${app.kafka.topicos.solicitud-estado}", groupId = "${app.kafka.grupos.estado}",
+            properties = "spring.json.value.default.type=cl.mesatech.solicitudes.dto.SolicitudEstadoEvento")
+    public void recibirEstado(@Payload @Valid SolicitudEstadoEvento evento,
+                              @Header(KafkaHeaders.RECEIVED_PARTITION) int particion,
+                              @Header(KafkaHeaders.OFFSET) long offset,
+                              @Header(KafkaHeaders.RECEIVED_KEY) String key) {
+        SituacionSolicitud situacion = seguimientoService.registrarEstado(evento);
+        logger.info("Consumo OK grupo=seguimiento-estado topico=solicitud-estado particion={} offset={} key={} eventId={} resultado={}",
+                particion, offset, key, evento.eventId(), situacion);
     }
 }

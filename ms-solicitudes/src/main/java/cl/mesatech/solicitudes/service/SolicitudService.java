@@ -4,6 +4,7 @@ import cl.mesatech.solicitudes.dto.CambiarEstadoRequest;
 import cl.mesatech.solicitudes.dto.ComentarioRequest;
 import cl.mesatech.solicitudes.dto.CrearSolicitudRequest;
 import cl.mesatech.solicitudes.dto.SolicitudCreadaEvento;
+import cl.mesatech.solicitudes.dto.SolicitudEstadoEvento;
 import cl.mesatech.solicitudes.model.ComentarioSolicitud;
 import cl.mesatech.solicitudes.model.EstadoSolicitud;
 import cl.mesatech.solicitudes.model.HistorialEstado;
@@ -134,6 +135,8 @@ public class SolicitudService {
         }
 
         historialRepository.save(new HistorialEstado(id, estadoAnterior, nuevoEstado, ahora));
+        eventos.publishEvent(new SolicitudEstadoEvento(UUID.randomUUID(), id, ahora,
+                estadoAnterior.name(), nuevoEstado.name()));
 
         if (hayComentario) {
             TipoComentario tipo = nuevoEstado == EstadoSolicitud.RESUELTA
