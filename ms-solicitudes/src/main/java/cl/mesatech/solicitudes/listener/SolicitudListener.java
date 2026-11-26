@@ -9,6 +9,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
+import jakarta.validation.Valid;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -24,7 +25,7 @@ public class SolicitudListener {
 
     @KafkaListener(topics = "${app.kafka.topicos.solicitud-creada}", groupId = "${app.kafka.grupos.creada}",
             properties = "spring.json.value.default.type=cl.mesatech.solicitudes.dto.SolicitudCreadaEvento")
-    public void recibirCreada(@Payload SolicitudCreadaEvento evento,
+    public void recibirCreada(@Payload @Valid SolicitudCreadaEvento evento,
                               @Header(KafkaHeaders.RECEIVED_PARTITION) int particion,
                               @Header(KafkaHeaders.OFFSET) long offset,
                               @Header(KafkaHeaders.RECEIVED_KEY) String key) {
