@@ -1,0 +1,36 @@
+package cl.mesatech.solicitudes.listener;
+
+import cl.mesatech.solicitudes.dto.SolicitudCreadaEvento;
+import cl.mesatech.solicitudes.model.AtencionSolicitud;
+import cl.mesatech.solicitudes.service.SeguimientoService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SolicitudListener {
+
+    private static final Logger logger = LoggerFactory.getLogger(SolicitudListener.class);
+
+    private final SeguimientoService seguimientoService;
+
+    public SolicitudListener(SeguimientoService seguimientoService) {
+        this.seguimientoService = seguimientoService;
+    }
+
+    @KafkaListener(topics = "${app.kafka.topicos.solicitud-creada}", groupId = "${app.kafka.grupos.creada}",
+            properties = "spring.json.value.default.type=cl.mesatech.solicitudes.dto.SolicitudCreadaEvento")
+    public void recibirCreada(@Payload SolicitudCreadaEvento evento,
+                              @Header(KafkaHeaders.RECEIVED_PARTITION) int particion,
+                              @Header(KafkaHeaders.OFFSET) long offset,
+                              @Header(KafkaHeaders.RECEIVED_KEY) String key) {
+        AtencionSolicitud atencion = seguimientoService.registrarCreada(evento);
+        // Exito: se loguea despues de guardar
+        logger.info("Consumo OK grupo=seguimiento-creada topico=solicitud-creada particion={} offset={} key={} eventId={} resultado={}",
+                particion, offset, key, evento.eventId(), atencion);
+    }
+}

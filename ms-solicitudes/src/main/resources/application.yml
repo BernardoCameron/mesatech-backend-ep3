@@ -47,11 +47,23 @@ spring:
       auto-offset-reset: earliest
       enable-auto-commit: false
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.use.type.headers: false
+        spring.json.trusted.packages: cl.mesatech.solicitudes.dto
+    listener:
+      # Un hilo por particion: 3 en el uso normal, 1 para la prueba de lag
+      concurrency: ${KAFKA_CONCURRENCIA:3}
+      ack-mode: record
 
 app:
   rabbitmq:
     queue: solicitudes.catalogo.queue
   kafka:
+    grupos:
+      creada: seguimiento-creada
+      estado: seguimiento-estado
     topicos:
       solicitud-creada: solicitud-creada
       solicitud-estado: solicitud-estado
