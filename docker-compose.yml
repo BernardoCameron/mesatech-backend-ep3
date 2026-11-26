@@ -30,6 +30,8 @@ services:
       RABBIT_HOST: ${RABBIT_HOST:-host.docker.internal}
       RABBIT_USER: solicitudes_consumidor
       RABBIT_PASSWORD: ${SOLICITUDES_RABBIT_PASSWORD}
+      # Kafka de mesatech-kafka. En EC2 va la IP privada de la EC2 de Kafka
+      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-host.docker.internal:9092}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

@@ -33,9 +33,27 @@ spring:
         # Si la cola aun no existe (o RabbitMQ esta caido) la app arranca igual y sigue intentando
         missing-queues-fatal: false
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Espera la confirmacion de todas las replicas
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
 app:
   rabbitmq:
     queue: solicitudes.catalogo.queue
+  kafka:
+    topicos:
+      solicitud-creada: solicitud-creada
+      solicitud-estado: solicitud-estado
+      rechazados: eventos-rechazados
 
 logging:
   level:
