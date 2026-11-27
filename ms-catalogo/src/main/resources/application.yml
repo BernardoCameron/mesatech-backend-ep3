@@ -24,11 +24,40 @@ spring:
     publisher-returns: true
     template:
       mandatory: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      # Espera la confirmacion de todas las replicas
+      acks: all
+      properties:
+        enable.idempotence: true
+        spring.json.add.type.headers: false
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.use.type.headers: false
+        spring.json.trusted.packages: cl.mesatech.catalogo.dto
+    listener:
+      # Un hilo por particion: 3 en el uso normal, 1 para la prueba de lag
+      concurrency: ${KAFKA_CONCURRENCIA:3}
+      ack-mode: record
 
 app:
   rabbitmq:
     exchange: catalogo.exchange
     routing-key: categoria.creada
+  kafka:
+    grupos:
+      prioridad: revision-prioridad
+    topicos:
+      prioridad-cambiada: prioridad-cambiada
+      rechazados: eventos-rechazados
 
 logging:
   level:

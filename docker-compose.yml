@@ -51,6 +51,7 @@ services:
       RABBIT_HOST: ${RABBIT_HOST:-host.docker.internal}
       RABBIT_USER: catalogo_publicador
       RABBIT_PASSWORD: ${CATALOGO_RABBIT_PASSWORD}
+      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-host.docker.internal:9092}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
