@@ -59,6 +59,9 @@ app:
       prioridad-cambiada: prioridad-cambiada
       rechazados: eventos-rechazados
 
+  log:
+    operacion: ${LOG_OPERACION:logs/operacion.jsonl}
+
 logging:
   level:
     cl.mesatech: INFO

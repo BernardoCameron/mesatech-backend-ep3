@@ -14,19 +14,25 @@ import org.springframework.kafka.config.KafkaListenerEndpointRegistrar;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.listener.RetryListener;
 import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
 import org.springframework.util.backoff.FixedBackOff;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Configuration
 public class KafkaConfig implements KafkaListenerConfigurer {
 
     private static final Logger logger = LoggerFactory.getLogger(KafkaConfig.class);
 
+    private static final String GRUPO = "revision-prioridad";
+
     private final Validator validator;
+    private final OperacionLog operacionLog;
 
     @Value("${spring.kafka.bootstrap-servers}")
     private String bootstrap;
@@ -34,8 +40,9 @@ public class KafkaConfig implements KafkaListenerConfigurer {
     @Value("${app.kafka.topicos.rechazados}")
     private String topicoRechazados;
 
-    public KafkaConfig(Validator validator) {
+    public KafkaConfig(Validator validator, OperacionLog operacionLog) {
         this.validator = validator;
+        this.operacionLog = operacionLog;
     }
 
     // Conecta Bean Validation con el @Valid del listener
@@ -54,6 +61,18 @@ public class KafkaConfig implements KafkaListenerConfigurer {
 
         DefaultErrorHandler handler = new DefaultErrorHandler(
                 (registro, error) -> rechazar(plantilla, registro, error), new FixedBackOff(1000L, 3));
+        handler.setRetryListeners(new RetryListener() {
+            @Override
+            public void failedDelivery(ConsumerRecord<?, ?> registro, Exception error, int intento) {
+                // Un dato invalido no es un reintento
+                if (error.getCause() instanceof MethodArgumentNotValidException) {
+                    return;
+                }
+                operacionLog.registrar("WARN", GRUPO, registro.topic(), registro.partition(),
+                        registro.offset(), claveDe(registro), eventIdDe(registro), "REINTENTO_" + intento,
+                        null, error.getMessage());
+            }
+        });
         // Los datos invalidos no se reintentan
         handler.addNotRetryableExceptions(MethodArgumentNotValidException.class);
         return handler;
@@ -71,12 +90,24 @@ public class KafkaConfig implements KafkaListenerConfigurer {
             motivo = fe.getDefaultMessage();
         }
         String valor = registro.value() == null ? "" : registro.value().toString();
+        operacionLog.registrar("ERROR", GRUPO, registro.topic(), registro.partition(),
+                registro.offset(), claveDe(registro), eventIdDe(registro), "RECHAZADO", campo, motivo);
         logger.error("Rechazo grupo={} topico={} particion={} offset={} key={} campo={} motivo={} destino={}",
-                "revision-prioridad", registro.topic(), registro.partition(), registro.offset(), registro.key(),
+                GRUPO, registro.topic(), registro.partition(), registro.offset(), registro.key(),
                 campo, motivo, topicoRechazados);
         String mensaje = "{\"topico\":\"" + registro.topic() + "\",\"particion\":" + registro.partition()
                 + ",\"offset\":" + registro.offset() + ",\"campo\":\"" + campo + "\",\"motivo\":\""
                 + String.valueOf(motivo).replace("\"", "'").replace("\n", " ") + "\"}";
         plantilla.send(topicoRechazados, registro.key() == null ? null : registro.key().toString(), mensaje);
+    }
+
+    private String claveDe(ConsumerRecord<?, ?> registro) {
+        return registro.key() == null ? null : registro.key().toString();
+    }
+
+    // El evento invalido igual trae su eventId si el JSON se pudo leer
+    private String eventIdDe(ConsumerRecord<?, ?> registro) {
+        Matcher m = Pattern.compile("eventId=([0-9a-fA-F-]{36})").matcher(String.valueOf(registro.value()));
+        return m.find() ? m.group(1) : null;
     }
 }
