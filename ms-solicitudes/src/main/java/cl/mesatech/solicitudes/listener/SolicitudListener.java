@@ -8,6 +8,7 @@ import cl.mesatech.solicitudes.model.AtencionSolicitud;
 import cl.mesatech.solicitudes.service.SeguimientoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
@@ -23,9 +24,14 @@ public class SolicitudListener {
     private final SeguimientoService seguimientoService;
     private final OperacionLog operacionLog;
 
-    public SolicitudListener(SeguimientoService seguimientoService, OperacionLog operacionLog) {
+    // Demora simulada solo en solicitud-estado (para la prueba de lag)
+    private final long demoraEstadoMs;
+
+    public SolicitudListener(SeguimientoService seguimientoService, OperacionLog operacionLog,
+                             @Value("${app.kafka.demora-estado-ms:0}") long demoraEstadoMs) {
         this.seguimientoService = seguimientoService;
         this.operacionLog = operacionLog;
+        this.demoraEstadoMs = demoraEstadoMs;
     }
 
     @KafkaListener(topics = "${app.kafka.topicos.solicitud-creada}", groupId = "${app.kafka.grupos.creada}",
@@ -48,10 +54,23 @@ public class SolicitudListener {
                               @Header(KafkaHeaders.RECEIVED_PARTITION) int particion,
                               @Header(KafkaHeaders.OFFSET) long offset,
                               @Header(KafkaHeaders.RECEIVED_KEY) String key) {
+        esperarDemora();
         SituacionSolicitud situacion = seguimientoService.registrarEstado(evento);
         operacionLog.registrar("INFO", "seguimiento-estado", "solicitud-estado", particion, offset, key,
                 evento.eventId(), situacion.name(), null, null);
         logger.info("Consumo OK grupo=seguimiento-estado topico=solicitud-estado particion={} offset={} key={} eventId={} resultado={}",
                 particion, offset, key, evento.eventId(), situacion);
+    }
+
+    // Duerme el hilo si hay demora configurada
+    private void esperarDemora() {
+        if (demoraEstadoMs <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(demoraEstadoMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

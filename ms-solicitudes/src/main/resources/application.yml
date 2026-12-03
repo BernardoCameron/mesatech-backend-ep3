@@ -61,6 +61,8 @@ app:
   rabbitmq:
     queue: solicitudes.catalogo.queue
   kafka:
+    # Demora simulada en ms para solicitud-estado (0 = sin demora)
+    demora-estado-ms: ${DEMORA_ESTADO_MS:0}
     grupos:
       creada: seguimiento-creada
       estado: seguimiento-estado

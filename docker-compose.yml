@@ -33,6 +33,9 @@ services:
       # Kafka de mesatech-kafka. En EC2 va la IP privada de la EC2 de Kafka
       KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-host.docker.internal:9092}
       LOG_OPERACION: /logs/operacion.jsonl
+      # Para la prueba de lag
+      KAFKA_CONCURRENCIA: ${KAFKA_CONCURRENCIA:-3}
+      DEMORA_ESTADO_MS: ${DEMORA_ESTADO_MS:-0}
     volumes:
       - ./logs:/logs
     extra_hosts:
