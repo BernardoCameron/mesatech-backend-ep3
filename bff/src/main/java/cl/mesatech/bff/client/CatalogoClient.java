@@ -1,6 +1,7 @@
 package cl.mesatech.bff.client;
 
 import cl.mesatech.bff.dto.NuevaCategoriaRequest;
+import cl.mesatech.bff.dto.RenombrarPrioridadRequest;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -30,6 +31,22 @@ public class CatalogoClient {
     public Map<String, Object> republicarCategoria(UUID id) {
         return restClient.post()
                 .uri("/internal/categorias/{id}/republicar", id)
+                .retrieve()
+                .body(Map.class);
+    }
+
+    // Prioridades con su id
+    public List<Map<String, Object>> listarPrioridades() {
+        return restClient.get()
+                .uri("/internal/catalogo/prioridades")
+                .retrieve()
+                .body(List.class);
+    }
+
+    public Map<String, Object> renombrarPrioridad(UUID id, RenombrarPrioridadRequest body) {
+        return restClient.put()
+                .uri("/internal/catalogo/prioridades/{id}", id)
+                .body(body)
                 .retrieve()
                 .body(Map.class);
     }
