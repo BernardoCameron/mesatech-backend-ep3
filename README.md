@@ -64,29 +64,73 @@ de `sql/` solo crean ese usuario y sus permisos sobre el esquema `public`.
 
 | Módulo | Tablas |
 |---|---|
-| ms-catalogo | `catalogo_items` |
-| ms-solicitudes | `solicitudes`, `historial_estados`, `comentarios_solicitud`, `categorias_locales` |
+| ms-catalogo | `catalogo_items`, `revision_prioridad` |
+| ms-solicitudes | `solicitudes`, `historial_estados`, `comentarios_solicitud`, `categorias_locales`, `seguimiento_solicitud`, `seguimiento_estado` |
 
-## Endpoints del BFF
+## API del BFF
 
-Requieren el token de Microsoft en `Authorization`. Sin token responden 401 y sin el rol adecuado, 403.
+Todas las rutas requieren el token de Microsoft en `Authorization: Bearer <jwt>`. Sin token responden 401 (lo rechaza el API Gateway) y sin el rol adecuado, 403 (lo rechaza el BFF). Los errores de los microservicios (400, 409, 502) se devuelven tal cual.
 
-| Ruta | Descripción | Roles |
-|---|---|---|
-| `POST /v1/categorias` | Crear y publicar una categoría | Administrador |
-| `GET /v1/categorias` | Listar categorías | Administrador |
-| `POST /v1/categorias/{id}/republicar` | Reenviar una categoría pendiente | Administrador |
-| `GET /v1/categorias/disponibles` | Categorías ya recibidas por solicitudes | Todos |
-| `POST /v1/solicitudes` | Crear solicitud | Todos |
-| `GET /v1/solicitudes/mias`, `GET /v2/solicitudes/mias` | Solicitudes propias | Todos |
-| `GET /v1/solicitudes/{id}` | Detalle con historial y comentarios | Todos |
-| `POST /v1/solicitudes/{id}/comentarios` | Comentar | Todos |
-| `GET /v1/solicitudes` | Todas las solicitudes | Operador, Administrador |
-| `GET /v1/solicitudes/{id}/historial` | Cambios de estado | Operador, Administrador |
-| `GET /v1/metricas` | Cantidades y tiempos de respuesta y resolución | Operador, Administrador |
-| `PATCH /v1/solicitudes/{id}/estado` | Cambiar estado. Resolver exige una solución | Operador, Administrador |
+Roles: **C** Cliente, **O** Operador, **A** Administrador.
 
-El evento de RabbitMQ está en `docs/evento-categoria.md`.
+| Método y ruta | Descripción | Roles | Cuerpo de entrada | Respuesta |
+|---|---|---|---|---|
+| `POST /v1/solicitudes` | Crear solicitud (queda CREADA; el usuario sale del JWT) | C O A | `titulo`, `descripcion`, `categoria`, `prioridad` | 201 |
+| `GET /v1/solicitudes/mias` | Solicitudes propias | C O A | | 200 |
+| `GET /v2/solicitudes/mias` | Igual que v1, con filtro por estado y `diasAbiertas` | C O A | | 200 |
+| `GET /v1/solicitudes/{id}` | Detalle con historial y comentarios | C O A | | 200 |
+| `POST /v1/solicitudes/{id}/comentarios` | Comentar | C O A | `texto` (máx. 2000) | 201 |
+| `GET /v1/solicitudes` | Todas las solicitudes | O A | | 200 |
+| `GET /v1/solicitudes/{id}/historial` | Cambios de estado | O A | | 200 |
+| `GET /v1/metricas` | Cantidades y tiempos de respuesta y resolución | O A | | 200 |
+| `PATCH /v1/solicitudes/{id}/estado` | Cambiar estado. Resolver exige un comentario con la solución | O A | `estado`, `comentario` (máx. 2000) | 200; 409 si la transición no es válida |
+| `POST /v1/categorias` | Crear y publicar una categoría (RabbitMQ) | A | `nombre` (máx. 60) | 201; 502 si RabbitMQ está caído |
+| `GET /v1/categorias` | Listar categorías | A | | 200 |
+| `POST /v1/categorias/{id}/republicar` | Reenviar una categoría pendiente | A | | 200 |
+| `GET /v1/categorias/disponibles` | Categorías ya recibidas por solicitudes | C O A | | 200 |
+| `GET /v1/prioridades` | Listar prioridades | A | | 200 |
+| `PUT /v1/prioridades/{id}` | Cambiar el nombre (publica `prioridad-cambiada` en Kafka) | A | `nombre` (máx. 60) | 200 |
+
+Estados: `CREADA`, `ASIGNADA`, `EN_PROCESO`, `RESUELTA`, `CERRADA`, `CANCELADA`. Una solicitud no puede pasar a `RESUELTA` sin haber estado `EN_PROCESO`; una transición fuera de la tabla responde 409.
+
+Ejemplo, crear solicitud:
+
+```json
+POST /v1/solicitudes
+{ "titulo": "Impresora sin red", "descripcion": "No imprime desde el piso 2", "categoria": "Redes", "prioridad": "Alta" }
+```
+
+Ejemplo, cambiar estado:
+
+```json
+PATCH /v1/solicitudes/{id}/estado
+{ "estado": "RESUELTA", "comentario": "Se reinició el equipo y volvió a imprimir" }
+```
+
+## Eventos
+
+### RabbitMQ
+
+Exchange `catalogo.exchange` (direct, durable), clave `categoria.creada`, cola `solicitudes.catalogo.queue`, vhost `mesatech`. Detalle en `docs/evento-categoria.md`.
+
+### Kafka (EP3)
+
+Cada tópico tiene 3 particiones y usa como key el id de la entidad. El consumidor valida el DTO y aplica la regla; si es inválido lo manda a `eventos-rechazados` con campo y motivo. Un `eventId` ya procesado se ignora.
+
+| Tópico | Productor | Grupo consumidor | Campos | Resultado |
+|---|---|---|---|---|
+| `solicitud-creada` | ms-solicitudes | `seguimiento-creada` | `eventId`, `solicitudId`, `fechaEvento`, `prioridad`, `categoria` | `PREFERENTE` si la prioridad es Alta, si no `NORMAL` |
+| `solicitud-estado` | ms-solicitudes | `seguimiento-estado` | `eventId`, `solicitudId`, `fechaEvento`, `estadoAnterior`, `estadoNuevo` | `SALE_DE_ATENCION` si pasa a RESUELTA o CERRADA, si no `CONTINUA_EN_SEGUIMIENTO` |
+| `prioridad-cambiada` | ms-catalogo | `revision-prioridad` | `eventId`, `prioridadId`, `fechaEvento`, `nombreAnterior`, `nombreNuevo` | `CORRECCION_FORMATO` si solo cambian mayúsculas o espacios, si no `REQUIERE_REVISION` |
+
+Ejemplo, evento `solicitud-estado`:
+
+```json
+{ "eventId": "a2000000-0000-4000-8000-000000000001", "solicitudId": "aaaaaaaa-0000-4000-8000-000000000001",
+  "fechaEvento": "2026-11-20T10:05:00Z", "estadoAnterior": "EN_PROCESO", "estadoNuevo": "RESUELTA" }
+```
+
+Ejemplos válidos e inválidos de los tres tópicos, en `eventos/` del repositorio `mesatech-kafka`.
 
 ## Operación y recuperación
 
